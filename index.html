@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f766e" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Mon Budget</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>Mon Budget</h1>
+        <p class="subtitle">PWA locale • Export / Import iPhone ↔ PC</p>
+      </div>
+      <div class="month-picker">
+        <label for="monthFilter" class="sr-only">Mois</label>
+        <input type="month" id="monthFilter" />
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="summary" aria-label="Résumé du mois">
+        <article class="card">
+          <span class="label">Revenus</span>
+          <strong id="totalIncome" class="amount income">0,00 €</strong>
+        </article>
+        <article class="card">
+          <span class="label">Dépenses</span>
+          <strong id="totalExpense" class="amount expense">0,00 €</strong>
+        </article>
+        <article class="card">
+          <span class="label">Solde</span>
+          <strong id="balance" class="amount">0,00 €</strong>
+        </article>
+      </section>
+
+      <section class="card">
+        <h2>Nouvelle opération</h2>
+        <form id="txForm" class="tx-form">
+          <div class="field">
+            <label for="type">Type</label>
+            <select id="type" required>
+              <option value="expense">Dépense</option>
+              <option value="income">Revenu</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="amount">Montant (€)</label>
+            <input id="amount" type="number" step="0.01" min="0.01" placeholder="24.50" required />
+          </div>
+
+          <div class="field">
+            <label for="category">Catégorie</label>
+            <input id="category" type="text" list="categoryList" placeholder="Courses, Loyer, Salaire..." required />
+            <datalist id="categoryList">
+              <option value="Courses"></option>
+              <option value="Logement"></option>
+              <option value="Transport"></option>
+              <option value="Loisirs"></option>
+              <option value="Santé"></option>
+              <option value="Salaire"></option>
+            </datalist>
+          </div>
+
+          <div class="field">
+            <label for="date">Date</label>
+            <input id="date" type="date" required />
+          </div>
+
+          <div class="field field-wide">
+            <label for="note">Note (optionnel)</label>
+            <input id="note" type="text" placeholder="Ex. Boulangerie, abonnement..." />
+          </div>
+
+          <button type="submit" class="btn primary field-wide">Ajouter</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="list-header">
+          <h2>Opérations</h2>
+          <div class="actions">
+            <button type="button" id="exportJson" class="btn">Export JSON</button>
+            <button type="button" id="exportCsv" class="btn">Export CSV</button>
+            <label class="btn">
+              Import JSON
+              <input type="file" id="importJson" accept="application/json,.json" hidden />
+            </label>
+            <button type="button" id="clearAll" class="btn danger">Tout effacer</button>
+          </div>
+        </div>
+
+        <ul id="txList" class="tx-list"></ul>
+        <p id="emptyState" class="empty">Aucune opération pour ce mois.</p>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
