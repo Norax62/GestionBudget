@@ -15,7 +15,7 @@
     <header class="topbar">
       <div>
         <h1>Mon Budget</h1>
-        <p class="subtitle">PWA locale • Export / Import iPhone ↔ PC</p>
+        <p class="subtitle">PWA + Supabase • Synchro live iPhone ↔ PC</p>
       </div>
       <div class="month-picker">
         <label for="monthFilter" class="sr-only">Mois</label>
@@ -24,6 +24,20 @@
     </header>
 
     <main class="container">
+      <section id="authBox" class="card auth-box" aria-label="Connexion">
+        <h2>Compte (synchro en direct)</h2>
+        <form id="authForm" class="auth-form">
+          <input id="authEmail" type="email" placeholder="ton@email.fr" autocomplete="email" required />
+          <input id="authPassword" type="password" minlength="6" placeholder="Mot de passe (6+ car.)" autocomplete="current-password" required />
+          <button type="submit" class="btn primary">Connexion / Inscription</button>
+        </form>
+        <div id="authSession" class="auth-session" hidden>
+          <span id="authUser"></span>
+          <button type="button" id="logoutBtn" class="btn">Déconnexion</button>
+        </div>
+        <p id="authStatus" class="subtitle">Mode local actif. Connecte-toi sur PC et iPhone avec le même compte.</p>
+      </section>
+
       <section class="summary" aria-label="Résumé du mois">
         <article class="card">
           <span class="label">Revenus</span>
@@ -143,6 +157,7 @@
       </section>
     </main>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>
