@@ -39,6 +39,48 @@
         </article>
       </section>
 
+      <section class="card dashboard" aria-label="Dashboard">
+        <div class="dash-header">
+          <h2>Dashboard</h2>
+          <div class="budget-goal">
+            <label for="budgetLimit">Budget max (€)</label>
+            <input id="budgetLimit" type="number" min="0" step="10" placeholder="Ex. 1800" />
+          </div>
+        </div>
+
+        <div class="dash-grid">
+          <div class="chart-box">
+            <h3>Répartition des dépenses</h3>
+            <canvas id="categoryChart" width="320" height="220"></canvas>
+            <ul id="categoryLegend" class="legend"></ul>
+          </div>
+
+          <div class="chart-box">
+            <h3>Revenus vs Dépenses</h3>
+            <div class="ratio-bars">
+              <div class="ratio-row">
+                <span>Revenus</span>
+                <div class="bar-track"><div id="incomeBar" class="bar bar-income"></div></div>
+                <strong id="incomePct">0%</strong>
+              </div>
+              <div class="ratio-row">
+                <span>Dépenses</span>
+                <div class="bar-track"><div id="expenseBar" class="bar bar-expense"></div></div>
+                <strong id="expensePct">0%</strong>
+              </div>
+            </div>
+
+            <div id="budgetBox" class="budget-box">
+              <div class="budget-top">
+                <span>Consommation du budget</span>
+                <strong id="budgetText">Non défini</strong>
+              </div>
+              <div class="bar-track"><div id="budgetBar" class="bar bar-accent"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="card">
         <h2>Nouvelle opération</h2>
         <form id="txForm" class="tx-form">
