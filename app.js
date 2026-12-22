@@ -1,10 +1,21 @@
 const STORAGE_KEY = "mon_budget_pwa_v1";
+const BUDGET_KEY = "mon_budget_pwa_limit_v1";
+const CHART_COLORS = ["#0f766e", "#0284c7", "#d97706", "#dc2626", "#7c3aed", "#4b5563"];
 
 const els = {
   monthFilter: document.getElementById("monthFilter"),
   totalIncome: document.getElementById("totalIncome"),
   totalExpense: document.getElementById("totalExpense"),
   balance: document.getElementById("balance"),
+  budgetLimit: document.getElementById("budgetLimit"),
+  categoryChart: document.getElementById("categoryChart"),
+  categoryLegend: document.getElementById("categoryLegend"),
+  incomeBar: document.getElementById("incomeBar"),
+  expenseBar: document.getElementById("expenseBar"),
+  incomePct: document.getElementById("incomePct"),
+  expensePct: document.getElementById("expensePct"),
+  budgetText: document.getElementById("budgetText"),
+  budgetBar: document.getElementById("budgetBar"),
   form: document.getElementById("txForm"),
   type: document.getElementById("type"),
   amount: document.getElementById("amount"),
@@ -43,6 +54,82 @@ function saveTx(list) {
 }
 
 let transactions = loadTx();
+
+function renderDashboard(filtered, income, expense) {
+  const ctx = els.categoryChart.getContext("2d");
+  const w = els.categoryChart.width;
+  const h = els.categoryChart.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const byCategory = new Map();
+  for (const tx of filtered) {
+    if (tx.type !== "expense") continue;
+    const key = tx.category || "Autre";
+    byCategory.set(key, (byCategory.get(key) || 0) + tx.amount);
+  }
+
+  const entries = [...byCategory.entries()].sort((a, b) => b[1] - a[1]);
+  els.categoryLegend.innerHTML = "";
+
+  if (!entries.length || expense <= 0) {
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Aucune dépense ce mois", w / 2, h / 2);
+  } else {
+    const cx = w / 2;
+    const cy = h / 2;
+    const radius = Math.min(w, h) * 0.38;
+    let start = -Math.PI / 2;
+
+    entries.forEach(([cat, val], i) => {
+      const color = CHART_COLORS[i % CHART_COLORS.length];
+      const slice = (val / expense) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, start, start + slice);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      start += slice;
+
+      const li = document.createElement("li");
+      const pct = Math.round((val / expense) * 100);
+      const left = document.createElement("span");
+      const swatch = document.createElement("i");
+      swatch.className = "swatch";
+      swatch.style.background = color;
+      left.append(swatch, document.createTextNode(cat));
+
+      const right = document.createElement("strong");
+      right.textContent = `${fmtMoney.format(val)} (${pct}%)`;
+
+      li.append(left, right);
+      els.categoryLegend.append(li);
+    });
+  }
+
+  const totalFlow = income + expense;
+  const incPct = totalFlow ? Math.round((income / totalFlow) * 100) : 0;
+  const expPct = totalFlow ? Math.round((expense / totalFlow) * 100) : 0;
+  els.incomeBar.style.width = `${incPct}%`;
+  els.expenseBar.style.width = `${expPct}%`;
+  els.incomePct.textContent = `${incPct}%`;
+  els.expensePct.textContent = `${expPct}%`;
+
+  const limit = Number.parseFloat(localStorage.getItem(BUDGET_KEY) || "");
+  if (Number.isFinite(limit) && limit > 0) {
+    const rawPct = Math.round((expense / limit) * 100);
+    const ratio = Math.min(100, rawPct);
+    els.budgetBar.style.width = `${ratio}%`;
+    els.budgetBar.className = `bar ${expense > limit ? "bar-expense" : "bar-accent"}`;
+    els.budgetText.textContent = `${fmtMoney.format(expense)} / ${fmtMoney.format(limit)} (${rawPct}%)`;
+  } else {
+    els.budgetBar.style.width = "0%";
+    els.budgetBar.className = "bar bar-accent";
+    els.budgetText.textContent = "Non défini";
+  }
+}
 
 function render() {
   const month = els.monthFilter.value;
@@ -107,7 +194,10 @@ function render() {
   els.balance.className = `amount ${balance >= 0 ? "income" : "expense"}`;
 
   els.emptyState.style.display = filtered.length ? "none" : "block";
+  renderDashboard(filtered, income, expense);
 }
+
+els.monthFilter.addEventListener("change", render);
 
 els.form.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -202,6 +292,17 @@ els.clearAll.addEventListener("click", () => {
   if (!confirm("Supprimer toutes les opérations enregistrées sur cet appareil ?")) return;
   transactions = [];
   saveTx(transactions);
+  render();
+});
+
+els.budgetLimit.value = localStorage.getItem(BUDGET_KEY) || "";
+els.budgetLimit.addEventListener("input", () => {
+  const val = Number.parseFloat(els.budgetLimit.value);
+  if (Number.isFinite(val) && val > 0) {
+    localStorage.setItem(BUDGET_KEY, String(val));
+  } else {
+    localStorage.removeItem(BUDGET_KEY);
+  }
   render();
 });
 
