@@ -1,8 +1,20 @@
+const SUPABASE_URL = "https://fzvdjctvppufukscjwck.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_MJWbLMYPJHkGiOLRFTAjRQ_wDkm4YhK";
+
 const STORAGE_KEY = "mon_budget_pwa_v1";
 const BUDGET_KEY = "mon_budget_pwa_limit_v1";
 const CHART_COLORS = ["#0f766e", "#0284c7", "#d97706", "#dc2626", "#7c3aed", "#4b5563"];
 
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
 const els = {
+  authForm: document.getElementById("authForm"),
+  authEmail: document.getElementById("authEmail"),
+  authPassword: document.getElementById("authPassword"),
+  authSession: document.getElementById("authSession"),
+  authUser: document.getElementById("authUser"),
+  logoutBtn: document.getElementById("logoutBtn"),
+  authStatus: document.getElementById("authStatus"),
   monthFilter: document.getElementById("monthFilter"),
   totalIncome: document.getElementById("totalIncome"),
   totalExpense: document.getElementById("totalExpense"),
@@ -34,6 +46,9 @@ const fmtMoney = new Intl.NumberFormat("fr-FR", {
   style: "currency",
   currency: "EUR",
 });
+
+let currentUser = null;
+let realtimeChannel = null;
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -176,10 +191,19 @@ function render() {
     delBtn.className = "tx-delete";
     delBtn.setAttribute("aria-label", "Supprimer");
     delBtn.textContent = "×";
-    delBtn.addEventListener("click", () => {
-      transactions = transactions.filter((item) => item.id !== tx.id);
-      saveTx(transactions);
-      render();
+    delBtn.addEventListener("click", async () => {
+      if (currentUser) {
+        const { error } = await sb.from("transactions").delete().eq("id", tx.id);
+        if (error) {
+          els.authStatus.textContent = "Erreur suppression : " + error.message;
+          return;
+        }
+        await fetchTransactions();
+      } else {
+        transactions = transactions.filter((item) => item.id !== tx.id);
+        saveTx(transactions);
+        render();
+      }
     });
 
     right.append(amountEl, delBtn);
@@ -197,31 +221,133 @@ function render() {
   renderDashboard(filtered, income, expense);
 }
 
+async function fetchTransactions() {
+  if (!currentUser) {
+    transactions = loadTx();
+    render();
+    return;
+  }
+
+  const { data, error } = await sb
+    .from("transactions")
+    .select("id, type, amount, category, tx_date, note")
+    .order("tx_date", { ascending: false });
+
+  if (error) {
+    els.authStatus.textContent = "Erreur lecture : " + error.message;
+    return;
+  }
+
+  transactions = (data || []).map((row) => ({
+    id: row.id,
+    type: row.type,
+    amount: Number(row.amount),
+    category: row.category,
+    date: row.tx_date,
+    note: row.note || "",
+  }));
+  saveTx(transactions);
+  render();
+}
+
+function subscribeRealtime() {
+  if (realtimeChannel) {
+    sb.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+  if (!currentUser) return;
+
+  realtimeChannel = sb
+    .channel("transactions-live")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "transactions" },
+      () => {
+        fetchTransactions();
+      }
+    )
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        els.authStatus.textContent = "Connecté • Synchro en direct active.";
+      }
+    });
+}
+
+function updateAuthUI() {
+  if (currentUser) {
+    els.authForm.hidden = true;
+    els.authSession.hidden = false;
+    els.authUser.textContent = `Connecté : ${currentUser.email}`;
+  } else {
+    els.authForm.hidden = false;
+    els.authSession.hidden = true;
+    els.authUser.textContent = "";
+    els.authStatus.textContent = "Mode local actif. Connecte-toi sur PC et iPhone avec le même compte.";
+  }
+}
+
+els.authForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = els.authEmail.value.trim();
+  const password = els.authPassword.value;
+  els.authStatus.textContent = "Connexion en cours...";
+
+  const signInRes = await sb.auth.signInWithPassword({ email, password });
+  if (!signInRes.error) return;
+
+  const signUpRes = await sb.auth.signUp({ email, password });
+  if (signUpRes.error) {
+    els.authStatus.textContent = signUpRes.error.message;
+    return;
+  }
+  els.authStatus.textContent =
+    "Compte créé. Si la confirmation e-mail est active, valide le lien reçu puis reconnecte-toi.";
+});
+
+els.logoutBtn.addEventListener("click", async () => {
+  await sb.auth.signOut();
+});
+
 els.monthFilter.addEventListener("change", render);
 
-els.form.addEventListener("submit", (e) => {
+els.form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const amount = Number.parseFloat(els.amount.value);
   if (!Number.isFinite(amount) || amount <= 0) return;
 
-  const tx = {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+  const payload = {
     type: els.type.value,
     amount,
     category: els.category.value.trim(),
-    date: els.date.value || todayISO(),
+    tx_date: els.date.value || todayISO(),
     note: els.note.value.trim(),
   };
 
-  transactions.push(tx);
-  saveTx(transactions);
+  if (currentUser) {
+    const { error } = await sb.from("transactions").insert(payload);
+    if (error) {
+      els.authStatus.textContent = "Erreur ajout : " + error.message;
+      return;
+    }
+    await fetchTransactions();
+  } else {
+    transactions.push({
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      type: payload.type,
+      amount: payload.amount,
+      category: payload.category,
+      date: payload.tx_date,
+      note: payload.note,
+    });
+    saveTx(transactions);
+    render();
+  }
 
   els.amount.value = "";
   els.note.value = "";
   if (els.date.value && !els.monthFilter.value) {
     els.monthFilter.value = els.date.value.slice(0, 7);
   }
-  render();
 });
 
 function downloadFile(filename, content, mime) {
@@ -263,36 +389,59 @@ els.importJson.addEventListener("change", async (e) => {
     const data = JSON.parse(text);
     if (!Array.isArray(data)) throw new Error("Format invalide");
 
-    const map = new Map(transactions.map((t) => [t.id, t]));
-    for (const item of data) {
-      if (item && typeof item.amount === "number" && item.date && item.type) {
-        const id = item.id || String(Math.random());
+    const normalized = data
+      .filter((item) => item && typeof item.amount === "number" && item.date && item.type)
+      .map((item) => ({
+        type: item.type === "income" ? "income" : "expense",
+        amount: Math.abs(item.amount),
+        category: String(item.category || "Autre"),
+        tx_date: String(item.date).slice(0, 10),
+        note: String(item.note || ""),
+      }));
+
+    if (currentUser && normalized.length) {
+      const { error } = await sb.from("transactions").insert(normalized);
+      if (error) throw error;
+      await fetchTransactions();
+    } else {
+      const map = new Map(transactions.map((t) => [t.id, t]));
+      for (const row of normalized) {
+        const id = crypto.randomUUID ? crypto.randomUUID() : String(Math.random());
         map.set(id, {
           id,
-          type: item.type === "income" ? "income" : "expense",
-          amount: Math.abs(item.amount),
-          category: String(item.category || "Autre"),
-          date: String(item.date).slice(0, 10),
-          note: String(item.note || ""),
+          type: row.type,
+          amount: row.amount,
+          category: row.category,
+          date: row.tx_date,
+          note: row.note,
         });
       }
+      transactions = [...map.values()];
+      saveTx(transactions);
+      render();
     }
-    transactions = [...map.values()];
-    saveTx(transactions);
-    render();
-    alert("Import réussi (fusionné par ID).");
+    alert("Import réussi.");
   } catch {
-    alert("Fichier JSON invalide.");
+    alert("Fichier JSON invalide ou import refusé.");
   } finally {
     e.target.value = "";
   }
 });
 
-els.clearAll.addEventListener("click", () => {
-  if (!confirm("Supprimer toutes les opérations enregistrées sur cet appareil ?")) return;
-  transactions = [];
-  saveTx(transactions);
-  render();
+els.clearAll.addEventListener("click", async () => {
+  if (!confirm("Supprimer toutes les opérations ?")) return;
+  if (currentUser) {
+    const { error } = await sb.from("transactions").delete().eq("user_id", currentUser.id);
+    if (error) {
+      els.authStatus.textContent = "Erreur suppression : " + error.message;
+      return;
+    }
+    await fetchTransactions();
+  } else {
+    transactions = [];
+    saveTx(transactions);
+    render();
+  }
 });
 
 els.budgetLimit.value = localStorage.getItem(BUDGET_KEY) || "";
@@ -308,7 +457,21 @@ els.budgetLimit.addEventListener("input", () => {
 
 els.date.value = todayISO();
 els.monthFilter.value = todayISO().slice(0, 7);
-render();
+
+sb.auth.onAuthStateChange(async (_event, session) => {
+  currentUser = session?.user ?? null;
+  updateAuthUI();
+  subscribeRealtime();
+  await fetchTransactions();
+});
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  currentUser = data?.session?.user ?? null;
+  updateAuthUI();
+  subscribeRealtime();
+  await fetchTransactions();
+})();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
